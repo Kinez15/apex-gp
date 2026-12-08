@@ -37,6 +37,7 @@ button:focus-visible{outline:2px solid var(--yel);outline-offset:2px}
 .brand span{color:var(--red)}
 .sub{color:var(--mut);margin:6px 0 18px;font-size:15px}
 .grp{margin:12px 0}
+.hand{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;color:var(--mut)}.hand input{flex:1;accent-color:#e10600;height:28px}
 .grp>label{display:block;font-size:13px;color:var(--mut);margin-bottom:6px;font-weight:600}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .seg button{flex:1 1 auto;min-height:40px;padding:6px 12px;border:1px solid var(--line);background:rgba(255,255,255,.04);border-radius:6px;font-weight:700;font-size:15px}
@@ -1019,7 +1020,9 @@ function stepCar(c,dt){
   else if(g<0){Td=-c.throttle*1400;c.rpm=4000+c.throttle*4000}
   // traction control trims torque when the rears exceed the target slip
   c.tcActive=0;c.absActive=0;
-  if(c.tc&&Td>0){const kk=Math.max(c.W[2].k,c.W[3].k),kt=KPK*0.92;/* stability: also back off drive when the rear axle is sliding sideways (oversteer) */const ra=(Math.abs(c.W[2].al)+Math.abs(c.W[3].al))/2,ov=v>6?ra-0.11:0;if(kk>kt||ov>0)c.tcCut=Math.min(0.92,c.tcCut+(Math.max(0,kk-kt)*90+Math.max(0,ov)*40)*dt);else c.tcCut=Math.max(0,c.tcCut-dt*6);Td*=1-c.tcCut;if(c.tcCut>0.03)c.tcActive=1}
+  /* arcade (0) .. sim (1) handling blend: player only, AI stays on the middle setting */
+  const hs=c.isPlayer?clamp((+OPT.hand||0)/100,0,1):0.5,escOn=(c.tc||hs<0.3)&&hs<0.97;
+  if((c.tc||hs<0.3)&&Td>0){const kk=Math.max(c.W[2].k,c.W[3].k),kt=KPK*(c.tc?0.92:1.15);/* stability: also back off drive when the rear axle is sliding sideways (oversteer) */const ra=(Math.abs(c.W[2].al)+Math.abs(c.W[3].al))/2,ov=v>6&&hs<0.97?ra-lerp(0.08,0.14,hs):0;if(kk>kt||ov>0)c.tcCut=Math.min(0.92,c.tcCut+(Math.max(0,kk-kt)*90+Math.max(0,ov)*40)*dt);else c.tcCut=Math.max(0,c.tcCut-dt*6);Td*=1-c.tcCut;if(c.tcCut>0.03)c.tcActive=1}
   // carbon brakes: weak when cold, fade when overheated
   const bT=c.brakeT,bEff=bT<250?0.78+0.22*bT/250:bT>1050?Math.max(0.72,1-(bT-1050)/1400):1;
   const Tb=c.brake*BRAKE_T*bEff;
@@ -1034,10 +1037,10 @@ function stepCar(c,dt){
     if(s===1)fzw*=1+0.22*Math.sin(c.kerbPh*6.283+w*1.7);else if(s===2||s===3)fzw*=1+0.16*(R()-0.5);
     else if(bmp>0)fzw*=1+bmp*0.05*Math.sin(c.s*0.71+w*2.1)*Math.sin(c.s*0.137+w);
     fzw=Math.max(60,fzw);Fz[w]=fzw;
-    const wr_=c.wear[w];const mu=(front?1:1.075)*c.mu*(1-0.045*c.grain)*c.wetG*(s===0||s===1?1:1-0.25*WX.wet)*SURF_MU[s]*gripT(c.tireT[w])*(1-0.12*wr_-(wr_>0.7?0.9*(wr_-0.7)*(wr_-0.7)/0.09*0.12:0))*(1-0.075*(fzw/4000-1));const cap=mu*fzw;
+    const wr_=c.wear[w];const mu=(front?1:lerp(1.11,1.04,hs))*c.mu*(1-0.045*c.grain)*c.wetG*(s===0||s===1?1:1-0.25*WX.wet)*SURF_MU[s]*gripT(c.tireT[w])*(1-0.12*wr_-(wr_>0.7?0.9*(wr_-0.7)*(wr_-0.7)/0.09*0.12:0))*(1-0.075*(fzw/4000-1));const cap=mu*fzw;
     // lateral slip with relaxation length (~0.22 m)
     const den=Math.max(Math.abs(vwl),3);W.al+=(Math.atan(vwt/den)-W.al)*Math.min(1,(Math.abs(vwl)+2)*dt/0.22);
-    const apk=(front?0.105:0.104)*(1+0.12*(fzw/4000-1)),syn=W.al/apk;
+    const apk=(front?0.105:lerp(0.112,0.095,hs))*(1+0.12*(fzw/4000-1)),syn=W.al/apk;
     // ABS keeps each wheel just under peak slip
     const k0=(W.om*RW-vwl)/den;
     if(c.abs&&c.brake>0.02&&v>3){const lim=-KPK*Math.sqrt(Math.max(0.15,1-Math.min(1,syn*syn)));if(k0<lim){W.abs=Math.min(0.9,W.abs+(lim-k0)*120*dt);c.absActive=1}else W.abs=Math.max(0,W.abs-dt*4)}else W.abs=0;
@@ -1060,7 +1063,7 @@ function stepCar(c,dt){
     c.wear[w]=Math.min(1,c.wear[w]+sp*6e-8*(c.save?0.65:1)*c.wearK*WX.wearX*(COMP[c.comp]&&COMP[c.comp].wet?1+3*Math.max(0,0.25-WX.wet)/0.25:1)*dt*(c.lock[w]?3:1))}
   /* stability control (with TC on): if the car yaws faster than the steering asks for, a brake-vectoring style
      counter-moment catches the slide before it becomes a spin */
-  if(c.tc&&v>8&&!c.held){const rt=vxl*Math.tan(c.delta)/WB,er=c.r-rt;if(er*c.r>0&&Math.abs(er)>0.12){const ex=Math.abs(er)-0.12;TQ-=Math.sign(er)*Math.min(ex*IZ*9,0.32*M*G*TWR);c.tcCut=Math.max(c.tcCut,Math.min(0.6,ex*2.5))}}
+  if(escOn&&v>8&&!c.held){const rt=vxl*Math.tan(c.delta)/WB,er=c.r-rt,eth=lerp(0.06,0.18,hs);if(er*c.r>0&&Math.abs(er)>eth){const ex=Math.abs(er)-eth;TQ-=Math.sign(er)*Math.min(ex*IZ*lerp(14,5,hs),lerp(0.45,0.2,hs)*M*G*TWR);c.tcCut=Math.max(c.tcCut,Math.min(0.6,ex*2.5))}}
   // chassis
   const gx=-G*GR[i]*tx[i],gz=-G*GR[i]*tz[i];
   let wx=(FX*fx+FY*lx)/M+gx,wz=(FX*fz+FY*lz)/M+gz;if(v>0.01){wx-=drag*c.vx/v/M;wz-=drag*c.vz/v/M}
@@ -1102,7 +1105,7 @@ function locate(c){let best=c.idx,bd=1e18;for(let k=-30;k<=30;k++){const i=wrap(
   c.idx=best;c.d=(c.x-px[best])*nx[best]+(c.z-pz[best])*nz[best];const al=(c.x-px[best])*tx[best]+(c.z-pz[best])*tz[best];let s=S[best]+al;c.s=((s%LEN)+LEN)%LEN;c.y=py[best]+al*GR[best]}
 
 /* =================== GAME STATE =================== */
-const OPT=Object.assign({track:'Monaco',autoAero:true,weather:'Dry',tiltSens:'Medium',tiltCurve:'Smooth',haptic:true,gfx:'Auto',tod:'Day',phoneSteer:'Tilt',invTilt:false,mode:'Race',laps:'5',ai:'Pro',tyre:'Soft',start:'P6',layout:'Normal',abs:true,tc:true,auto:true,steer:true,line:false,bassist:false,edgeFx:true,team:0},store.get('opts',{}));
+const OPT=Object.assign({track:'Monaco',autoAero:true,weather:'Dry',tiltSens:'Medium',tiltCurve:'Smooth',haptic:true,gfx:'Auto',tod:'Day',phoneSteer:'Tilt',invTilt:false,mode:'Race',laps:'5',ai:'Pro',tyre:'Soft',start:'P6',layout:'Normal',abs:true,tc:true,auto:true,steer:true,line:false,bassist:false,edgeFx:true,team:0,hand:50},store.get('opts',{}));
 let GHOSTKEY='ghost.v2';
 if(!['Auto','High','Performance'].includes(OPT.gfx))OPT.gfx='Auto';if(!COMPKEY[OPT.tyre])OPT.tyre='Soft';
 // weather: rain intensity and track wetness evolve during the session
@@ -1826,9 +1829,13 @@ function tick(dt){
 /* =================== MENUS =================== */
 const OPTS=[['track','Circuit',['Monaco','Spa','Valmont']],['layout','Layout',['Normal','Reverse']],['mode','Mode',['Race','Weekend','Championship','Career','Time trial']],['laps','Race laps',['3','5','10','15']],['ai','Opponents',['Rookie','Pro','Legend']],['start','Grid slot',['P1','P6','P10']],['tyre','Start tyres',['Soft','Medium','Hard','Inter','Wet']],['weather','Weather',['Dry','Wet','Changing']],['gfx','Graphics',['Auto','High','Performance']],['tod','Time of day',['Day','Golden hour','Night']]].concat(TOUCH?[['phoneSteer','Phone steering',['Tilt','Touch']],['tiltSens','Tilt sensitivity',['Low','Medium','High','Custom']],['tiltCurve','Tilt response',['Linear','Smooth']]]:[]);
 const TOG=[['abs','ABS'],['tc','Traction control'],['auto','Auto gears'],['steer','Steering assist'],['autoAero','Auto X-mode'],['bassist','Braking assist'],['line','Racing line'],['edgeFx','Screen feedback']].concat(TOUCH?[['invTilt','Invert tilt'],['haptic','Vibration']]:[]);
+function handName(h){return h<=15?'Arcade':h<=40?'Relaxed':h<=60?'Balanced':h<=85?'Realistic':'Full sim'}
+function handNote(h){return h<=15?'Grippy rear, strong spin protection (even with TC off)':h<=40?'Forgiving rear, stability control works hard':h<=60?'Default · stability control when TC is on':h<=85?'Lively rear, light stability control with TC':'Raw car · only TC wheelspin control, no stability help'}
 function renderMenu(){if(isCar()){const t0=OPT.team;applyRound();if(OPT.team!==t0)setupPreview()}$('opts').innerHTML=OPTS.map(([k,l,vs])=>'<div class="grp"><label>'+l+'</label><div class="seg">'+vs.map(v=>'<button data-k="'+k+'" data-v="'+v+'" class="'+(OPT[k]===v?'on':'')+'">'+v+'</button>').join('')+'</div></div>').join('')+
   (TOUCH?'<div class="grp"><label>Tilt steering</label><div class="seg"><button id="calBtn">'+(TCAL?'Re-calibrate tilt':'Calibrate tilt (recommended)')+'</button></div></div>':'')+
+  '<div class="grp"><label>Handling · <span id="handLbl">'+handName(OPT.hand)+'</span></label><div class="hand"><span>Arcade</span><input id="hand" type="range" min="0" max="100" step="5" value="'+OPT.hand+'"><span>Sim</span></div><div class="note" id="handNote" style="margin:4px 0 0">'+handNote(OPT.hand)+'</div></div>'+
   '<div class="grp"><label>Assists</label><div class="seg">'+TOG.map(([k,l])=>'<button data-t="'+k+'" class="'+(OPT[k]?'on':'')+'">'+l+'</button>').join('')+'</div></div>';
+  const hd=$('hand');hd.oninput=()=>{OPT.hand=+hd.value;$('handLbl').textContent=handName(OPT.hand);$('handNote').textContent=handNote(OPT.hand)};hd.onchange=()=>store.set('opts',OPT);hd.onclick=e=>e.stopPropagation();
   if($('calBtn'))$('calBtn').onclick=e=>{e.stopPropagation();calibTilt()};
   $('teams').innerHTML=TEAMS.map((t,i)=>'<button data-team="'+i+'" class="'+(OPT.team===i?'on':'')+'" aria-label="'+esc(t.name)+'" style="background:linear-gradient(135deg,'+t.c[0]+' 0 55%,'+t.c[1]+' 55% 78%,'+t.c[2]+' 78%)"></button>').join('');
   $('teamName').textContent=TEAMS[OPT.team].name;

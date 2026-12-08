@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Apex Grand Prix</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0e0f12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Apex GP">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
 <meta name="claude:search" content="A 3D open-wheel racing game in the style of Formula 1, played with keyboard or gamepad. Race nine AI drivers or set time-trial laps against your own ghost at Monaco, Spa-Francorchamps or an original circuit, with 2026-style cars, active aero, tyre slip, suspension load transfer, elevation, slipstream, override boost, gears and launch control. Broadcast-style timing tower, minimap, start lights and engine sound.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Titillium+Web:ital,wght@0,400;0,600;0,700;0,900;1,900&display=swap" rel="stylesheet">
@@ -15,7 +23,7 @@
    LAYOUT: full-screen scene, menu card left, HUD at the screen corners */
 :root{--red:#e2231a;--ink:#0e0f12;--card:rgba(14,15,18,.86);--line:rgba(255,255,255,.12);--txt:#f4f4f2;--mut:#a6abb5;--pur:#b04dff;--grn:#29d36a;--yel:#ffd21f}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;overflow:hidden;background:#0e0f12;color:var(--txt);font:16px/1.4 "Titillium Web",system-ui,sans-serif;user-select:none}
+html,body{margin:0;height:100%;height:100dvh;overflow:hidden;background:#0e0f12;color:var(--txt);font:16px/1.4 "Titillium Web",system-ui,sans-serif;user-select:none}
 #stage canvas{display:block;position:fixed;inset:0}
 #loading{position:fixed;inset:0;display:grid;place-items:center;font-size:20px;font-weight:700;letter-spacing:.02em;z-index:50;background:#0e0f12}
 button{font:inherit;color:inherit;cursor:pointer}
@@ -144,6 +152,8 @@ body.touchui #msg{font-size:22px;top:30%}
     <div id="opts"></div>
     <div class="grp"><label>Team</label><div class="teams" id="teams"></div><div id="teamName"></div></div>
     <button class="go" id="go">START</button>
+    <button class="go hidden" id="install" style="background:#24262c;margin-top:8px">INSTALL APP</button>
+    <p class="note hidden" id="iosHint">For full screen with no browser bars: tap Share, then <b>Add to Home Screen</b>, and open Apex GP from the icon.</p>
     <div class="keys">
       <b>W / ↑</b><span>Throttle (analog on gamepad RT)</span>
       <b>S / ↓</b><span>Brake · hold when stopped to reverse</span>
@@ -1111,6 +1121,19 @@ $('tbar').addEventListener('pointerdown',e=>{const b=e.target.closest('button');
   else if(a==='center'){if(T.raw!=null){const t=Math.abs(T.raw)<0.06?0:T.raw;T.calib=t;T.tilt=0;showMsg(t?'Steering centred to this angle':'Steering centred to level',0,1.2)}else showMsg('Tilt is off · drag to steer',0,1.2)}});
 function checkOrientation(){const port=TOUCH&&game.phase!=='menu'&&innerHeight>innerWidth;$('rotate').classList.toggle('hidden',!port);if(port&&(game.phase==='race'||game.phase==='lights')&&!game.paused)setPause(true)}
 addEventListener('resize',checkOrientation);
+/* ---------- web app: install, full screen, landscape lock, screen wake ---------- */
+const STANDALONE=matchMedia('(display-mode: fullscreen)').matches||matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+if('serviceWorker' in navigator&&location.protocol==='https:'&&window.top===window){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+let installEvt=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;$('install').classList.remove('hidden')});
+$('install').addEventListener('click',async()=>{if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch(_){}installEvt=null;$('install').classList.add('hidden')});
+addEventListener('appinstalled',()=>$('install').classList.add('hidden'));
+if(IOS&&!STANDALONE&&window.top===window)$('iosHint').classList.remove('hidden');
+function goFull(){const d=document.documentElement;const lock=()=>{try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})}catch(_){}};
+  if(!document.fullscreenElement&&d.requestFullscreen&&window.top===window){d.requestFullscreen({navigationUI:'hide'}).then(lock).catch(lock)}else lock()}
+let wakeLock=null;async function wakeOn(){try{if('wakeLock' in navigator&&!wakeLock){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null})}}catch(_){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&game.phase!=='menu')wakeOn()});
+if(STANDALONE)document.body.classList.add('app');
 if(TOUCH)$('note').textContent='Phone: tilt to steer (or drag the pad), hold GAS and BRAKE. Landscape works best.';
 
 /* =================== EFFECTS =================== */
@@ -1392,7 +1415,7 @@ function setTrack(name){const def=TRACKS[TKEY[name]]||TRACKS.monaco;clearCars();
   {const z=new THREE.Matrix4().makeScale(0,0,0);for(let i=0;i<SKN;i++)skid.setMatrixAt(i,z);skid.instanceMatrix.needsUpdate=true}
   GHOSTKEY='ghost.v2.'+def.key;ghostData=store.get(GHOSTKEY,null);$('trackDesc').textContent=def.name+' · '+def.desc+' · 10 cars, 2026-spec active-aero cars';setupPreview()}
 function setupPreview(){clearCars();const p=gridPose(0);const c=newCar({team:TEAMS[OPT.team],code:'YOU',x:p.x,z:p.z,yaw:p.yaw,idx:p.i});locate(c);c.mesh=buildCar(c.team,{Soft:'S',Medium:'M',Hard:'H'}[OPT.tyre],false,[4,16,23,7,31,11,9,63,27,44][OPT.team],true);cars=[c];player=c}
-function startRace(){if(TOUCH){T.mode=OPT.phoneSteer==='Touch'?'touch':'tilt';layoutTouch();if(T.mode==='tilt')enableTilt();
+function startRace(){if(TOUCH){goFull();wakeOn();T.mode=OPT.phoneSteer==='Touch'?'touch':'tilt';layoutTouch();if(T.mode==='tilt')enableTilt();
     try{const d=document.documentElement;if(!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen().then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})).catch(()=>{})}catch(e){}
     $('touch').classList.remove('hidden')}
   $('viewBtn').textContent='VIEW · '+CAMS[game.cam];applyTOD();applyGfx();sfx.init();sfx.suspend(false);$('menu').classList.add('hidden');$('hud').classList.remove('hidden');$('results').classList.add('hidden');$('pause').classList.add('hidden');game.paused=false;

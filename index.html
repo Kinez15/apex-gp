@@ -290,7 +290,7 @@ const fmt=t=>{if(t==null||!isFinite(t))return'–';const m=Math.floor(t/60),s=t-
 // 2026-regulation car: 3.40 m wheelbase, 1.90 m wide, 768 kg minimum + fuel, ~400 kW 1.6 V6 (no MGU-H, so more
 // turbo lag) + 350 kW MGU-K, 4 MJ battery, active aero (Z-mode for corners, X-mode on straights), narrower tyres.
 const G=9.81,RHO=1.2,M=800,IZ=1100,CA=1.87,CB=1.53,WB=CA+CB,HCG=0.29,TWF=0.80,TWR=0.77,RW=0.36,IWF=0.85,IWR=1.1,IENG=0.03;
-const AERO={Z:{cla:4.8,cda:1.0,bal:0.42},X:{cla:2.35,cda:0.56,bal:0.47}};
+const AERO={Z:{cla:4.8,cda:1.0,bal:0.405},X:{cla:2.35,cda:0.56,bal:0.455}};
 const BRAKE_T=21500,ROLLF=0.56,KPK=0.1;
 const WPOS=[[CA,TWF],[CA,-TWF],[-CB,TWR],[-CB,-TWR]];
 const GEARV=[100,138,172,206,240,274,309,345].map(k=>k/3.6);
@@ -1019,7 +1019,7 @@ function stepCar(c,dt){
   else if(g<0){Td=-c.throttle*1400;c.rpm=4000+c.throttle*4000}
   // traction control trims torque when the rears exceed the target slip
   c.tcActive=0;c.absActive=0;
-  if(c.tc&&Td>0){const kk=Math.max(c.W[2].k,c.W[3].k),kt=KPK*0.92;if(kk>kt)c.tcCut=Math.min(0.92,c.tcCut+(kk-kt)*90*dt);else c.tcCut=Math.max(0,c.tcCut-dt*6);Td*=1-c.tcCut;if(c.tcCut>0.03)c.tcActive=1}
+  if(c.tc&&Td>0){const kk=Math.max(c.W[2].k,c.W[3].k),kt=KPK*0.92;/* stability: also back off drive when the rear axle is sliding sideways (oversteer) */const ra=(Math.abs(c.W[2].al)+Math.abs(c.W[3].al))/2,ov=v>6?ra-0.11:0;if(kk>kt||ov>0)c.tcCut=Math.min(0.92,c.tcCut+(Math.max(0,kk-kt)*90+Math.max(0,ov)*40)*dt);else c.tcCut=Math.max(0,c.tcCut-dt*6);Td*=1-c.tcCut;if(c.tcCut>0.03)c.tcActive=1}
   // carbon brakes: weak when cold, fade when overheated
   const bT=c.brakeT,bEff=bT<250?0.78+0.22*bT/250:bT>1050?Math.max(0.72,1-(bT-1050)/1400):1;
   const Tb=c.brake*BRAKE_T*bEff;
@@ -1034,10 +1034,10 @@ function stepCar(c,dt){
     if(s===1)fzw*=1+0.22*Math.sin(c.kerbPh*6.283+w*1.7);else if(s===2||s===3)fzw*=1+0.16*(R()-0.5);
     else if(bmp>0)fzw*=1+bmp*0.05*Math.sin(c.s*0.71+w*2.1)*Math.sin(c.s*0.137+w);
     fzw=Math.max(60,fzw);Fz[w]=fzw;
-    const wr_=c.wear[w];const mu=(front?1:1.04)*c.mu*(1-0.045*c.grain)*c.wetG*(s===0||s===1?1:1-0.25*WX.wet)*SURF_MU[s]*gripT(c.tireT[w])*(1-0.12*wr_-(wr_>0.7?0.9*(wr_-0.7)*(wr_-0.7)/0.09*0.12:0))*(1-0.075*(fzw/4000-1));const cap=mu*fzw;
+    const wr_=c.wear[w];const mu=(front?1:1.075)*c.mu*(1-0.045*c.grain)*c.wetG*(s===0||s===1?1:1-0.25*WX.wet)*SURF_MU[s]*gripT(c.tireT[w])*(1-0.12*wr_-(wr_>0.7?0.9*(wr_-0.7)*(wr_-0.7)/0.09*0.12:0))*(1-0.075*(fzw/4000-1));const cap=mu*fzw;
     // lateral slip with relaxation length (~0.22 m)
     const den=Math.max(Math.abs(vwl),3);W.al+=(Math.atan(vwt/den)-W.al)*Math.min(1,(Math.abs(vwl)+2)*dt/0.22);
-    const apk=(front?0.105:0.095)*(1+0.12*(fzw/4000-1)),syn=W.al/apk;
+    const apk=(front?0.105:0.104)*(1+0.12*(fzw/4000-1)),syn=W.al/apk;
     // ABS keeps each wheel just under peak slip
     const k0=(W.om*RW-vwl)/den;
     if(c.abs&&c.brake>0.02&&v>3){const lim=-KPK*Math.sqrt(Math.max(0.15,1-Math.min(1,syn*syn)));if(k0<lim){W.abs=Math.min(0.9,W.abs+(lim-k0)*120*dt);c.absActive=1}else W.abs=Math.max(0,W.abs-dt*4)}else W.abs=0;
@@ -1058,6 +1058,9 @@ function stepCar(c,dt){
     if(c.tireT[w]<72&&c.slip[w]>0.25&&v>8)c.grain=Math.min(1,c.grain+c.slip[w]*0.03*dt);else if(c.tireT[w]>84)c.grain=Math.max(0,c.grain-0.006*dt);
     if(c.tireT[w]>118)c.wear[w]=Math.min(1,c.wear[w]+(c.tireT[w]-118)*1.5e-5*dt);
     c.wear[w]=Math.min(1,c.wear[w]+sp*6e-8*(c.save?0.65:1)*c.wearK*WX.wearX*(COMP[c.comp]&&COMP[c.comp].wet?1+3*Math.max(0,0.25-WX.wet)/0.25:1)*dt*(c.lock[w]?3:1))}
+  /* stability control (with TC on): if the car yaws faster than the steering asks for, a brake-vectoring style
+     counter-moment catches the slide before it becomes a spin */
+  if(c.tc&&v>8&&!c.held){const rt=vxl*Math.tan(c.delta)/WB,er=c.r-rt;if(er*c.r>0&&Math.abs(er)>0.12){const ex=Math.abs(er)-0.12;TQ-=Math.sign(er)*Math.min(ex*IZ*9,0.32*M*G*TWR);c.tcCut=Math.max(c.tcCut,Math.min(0.6,ex*2.5))}}
   // chassis
   const gx=-G*GR[i]*tx[i],gz=-G*GR[i]*tz[i];
   let wx=(FX*fx+FY*lx)/M+gx,wz=(FX*fz+FY*lz)/M+gz;if(v>0.01){wx-=drag*c.vx/v/M;wz-=drag*c.vz/v/M}

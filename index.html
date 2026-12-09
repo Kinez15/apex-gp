@@ -1696,8 +1696,8 @@ function updateCamera(dt,cc,cm){const c=cc||player,cam=cm==null?game.cam:cm;if(!
     _cv.set(Math.sin(look)*25,0.35,Math.cos(look)*25).applyMatrix4(c.mesh.body.matrixWorld);camera.lookAt(_cv);camera.rotateZ(clamp(-c.ay*0.0009,-0.05,0.05));
     camera.fov=lerp(camera.fov,povFov+v*0.05,Math.min(1,dt*4))}
   else if(cam===1){let dy=c.yaw-camYaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));camYaw+=dy*Math.min(1,dt*6);
-    const s=Math.sin(camYaw),k=Math.cos(camYaw);const gh=GR[c.idx]*(tx[c.idx]*s+tz[c.idx]*k);const tgt=new THREE.Vector3(c.x-s*7.2,c.y-gh*7.2+2.3,c.z-k*7.2);camPos.lerp(tgt,Math.min(1,dt*12));if(camPos.distanceTo(tgt)>30)camPos.copy(tgt);
-    camera.position.copy(camPos);camera.position.x+=jit();camera.position.y+=jit();camera.lookAt(c.x+s*4,c.y+gh*4+0.9,c.z+k*4);camera.fov=lerp(camera.fov,62+v*0.12,Math.min(1,dt*3))}
+    const s=Math.sin(camYaw),k=Math.cos(camYaw);const gh=GR[c.idx]*(tx[c.idx]*s+tz[c.idx]*k);const tgt=new THREE.Vector3(c.x-s*5.0,c.y-gh*5.0+1.75,c.z-k*5.0);camPos.lerp(tgt,Math.min(1,dt*12));if(camPos.distanceTo(tgt)>30)camPos.copy(tgt);
+    camera.position.copy(camPos);camera.position.x+=jit();camera.position.y+=jit();camera.lookAt(c.x+s*4,c.y+gh*4+0.45,c.z+k*4);camera.fov=lerp(camera.fov,58+v*0.09,Math.min(1,dt*3))}
   else if(cam===2){_cv.set(0,1.18,-0.18).applyMatrix4(c.mesh.body.matrixWorld);camera.position.copy(_cv);camera.position.y+=jit();_cv.set(0,0.5,20).applyMatrix4(c.mesh.root.matrixWorld);camera.lookAt(_cv);camera.fov=lerp(camera.fov,66+v*0.08,Math.min(1,dt*3))}
   else{let best=0,bd=1e18;for(let k=0;k<TVC.length;k++){const d=TVC[k].p.distanceToSquared(new THREE.Vector3(c.x,c.y+6,c.z));const ahead=((S[TVC[k].i]-c.s+LEN)%LEN)<LEN/2;if(d<bd&&(ahead||d<60*60)){bd=d;best=k}}
     tvIdx=best;camera.position.copy(TVC[best].p);camera.lookAt(c.x,c.y+0.8,c.z);camera.fov=clamp(2*Math.atan(9/Math.sqrt(bd))*57.3,6,60)}
